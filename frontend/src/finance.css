@@ -1,0 +1,73 @@
+/* Finance additions on top of the shared suite theme (theme.css). Light theme by design, as in the P2P suite. */
+:root{color-scheme:light}
+.scrim{position:fixed;inset:0;background:#001e4626;z-index:29}
+.lk{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;text-decoration:underline;font:inherit;text-align:left}
+td.neg{color:var(--red)}
+.pg{background:#e7ebf0;height:16px}
+.pg i{display:block;height:100%;background:var(--blue)}
+.sm-btn{padding:4px 12px;font-size:13px}
+.scope{background:var(--bg);border:1px solid var(--line);padding:10px 14px;margin-bottom:22px}
+.scope label{display:flex;gap:7px;align-items:center;font-size:12px;text-transform:uppercase;letter-spacing:.3px;color:var(--mut);font-weight:600}
+.scope select{font-size:14px;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:400}
+.dt{margin-bottom:18px}
+.dt .tw{overflow-x:auto}
+.dt .tf{margin:8px 0 0}
+.card>.dt:last-child,.card>.card-h+.dt:last-child{margin-bottom:0}
+.est{letter-spacing:.4px;vertical-align:middle;margin-left:6px;font-weight:700}
+.drawer h2{font-size:20px;margin-right:34px}
+.chat .hd .sp{flex:1}
+.m.a .dt{margin:0}
+.m.a .dt .tf{margin:4px 0 0}
+.m.a .bub b{display:block;margin-bottom:2px}
+.sug button:disabled{opacity:.5;cursor:not-allowed}
+.logo input{position:absolute;width:1px;height:1px;opacity:0}
+.logo{position:relative}
+.kpi .v{font-size:24px;word-break:break-word}
+.tl div b{color:var(--ink);font-weight:600}
+.dl .dh span{min-width:0}
+.gs button{position:absolute;right:0;top:0;height:36px;width:38px;border:0;background:none;cursor:pointer}
+.util .who svg{flex:none}
+ul{margin:0 0 8px;padding-left:20px}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.scope label{flex:1 1 100%}}
+.side{flex-wrap:nowrap}
+.side a{font-size:18px;padding:8px 10px}
+.logo{min-width:170px}
+.chat .hd{white-space:nowrap}
+@media (max-width:1150px){.side{flex-wrap:wrap}.side a{font-size:16px;padding:6px 8px}}
+/* drill-down panels, reporting-currency columns */
+.drawer.xwide{width:min(1280px,96vw)}
+.sbs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;align-items:start}
+@media (max-width:900px){.sbs{grid-template-columns:minmax(0,1fr)}}
+.backb{display:inline-block;margin:0 0 8px;font-weight:600}
+th.inr,td.inr{background:#f3f7fc;color:var(--navy)}
+.kpi .n.inr{color:var(--navy);font-weight:600;background:none}
+.hbs.inr .hb{grid-template-columns:200px 1fr 110px 130px}
+.hb .n.inr{font-weight:400;color:var(--navy)}
+.hb.hbh{margin:0;font-size:11.5px;text-transform:uppercase;letter-spacing:.3px;color:var(--mut)}
+.hb.hbh .n{font-weight:600}
+button.hb.hbk{width:100%;background:none;border:0;padding:3px 4px;font:inherit;font-size:13.5px;color:inherit;text-align:left;cursor:pointer}
+button.hb.hbk:hover,button.hb.hbk:focus-visible{background:#eaf2fb}
+button.hb.hbk>span:first-child{color:var(--blue);text-decoration:underline}
+button.errk{display:block;width:100%;text-align:left;font:inherit;cursor:pointer;border-top:0;border-right:0;border-bottom:0}
+tr.ck td span.lk{pointer-events:none}
+.inrt{text-transform:none!important;letter-spacing:0!important;font-size:13.5px!important;color:var(--ink)!important;font-weight:400!important}
+.fxin{width:130px;padding:4px 6px;border:1px solid var(--line);font:inherit;text-align:right}
+input[type=date].fxin{text-align:left;width:150px}
+b.neg{color:var(--red)}
+@media (max-width:760px){.hbs.inr .hb{grid-template-columns:110px 1fr 80px 90px}}
+tr.cur td{background:#f3f7fc}
+.fxadd{margin-top:12px;background:var(--bg);border:1px solid var(--line);padding:8px 10px}
+/* dashboard chart grid and side-panel drill-down, as in the P2P and O2C suites */
+.ddg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:14px 0 22px}
+.ddg>.wide{grid-column:1/-1}
+.ddg .card{margin:0;height:100%}
+@media (max-width:900px){.ddg{grid-template-columns:minmax(0,1fr)}}
+button.hb.pick{border-left:3px solid transparent}
+button.hb.pick.on{background:#e3eefa;border-left-color:var(--blue)}
+.drawer h1{font-size:24px;margin:0 36px 6px 0;line-height:1.25}
+.drawer .back{display:inline-block;margin-bottom:10px;font-weight:600}
+.drawer .h3b{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px}
+.drawer .h3b .btn{text-transform:none;letter-spacing:0}
+.drawer .dt{margin-top:0}
+
+.sug.in{border-top:0;padding:6px 0 0;max-height:none}

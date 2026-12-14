@@ -1,0 +1,11 @@
+{
+  "_comment": "DEMO identities for local development only (AUTH_MODE=demo). Production uses the client's identity provider; see the security design.",
+  "users": {
+    "analyst.demo":   {"name": "Demo Finance Analyst",  "role": "Finance Analyst",  "company_codes": ["SY10", "SY20", "SY30"]},
+    "manager.demo":   {"name": "Demo Finance Manager",  "role": "Finance Manager",  "company_codes": ["SY10", "SY20", "SY30"]},
+    "analyst.eu":     {"name": "Demo EU Analyst",       "role": "Finance Analyst",  "company_codes": ["SY20"]},
+    "buyer.demo":     {"name": "Demo Procurement User", "role": "Procurement User", "company_codes": ["SY10"]},
+    "business.demo":  {"name": "Demo Business User",    "role": "Business User",    "company_codes": ["SY10", "SY20"]},
+    "admin.demo":     {"name": "Demo Platform Admin",   "role": "Platform Administrator", "company_codes": []}
+  }
+}

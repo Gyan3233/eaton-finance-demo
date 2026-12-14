@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/dist-demo
+**/dist-demo-inline
+**/__pycache__
+**/.pytest_cache
+**/*.db
+.env
+.git
+demo

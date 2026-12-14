@@ -1,0 +1,8 @@
+node_modules/
+frontend/dist/
+frontend/dist-demo/
+frontend/dist-demo-inline/
+__pycache__/
+.pytest_cache/
+*.db
+.env

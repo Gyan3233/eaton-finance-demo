@@ -1,0 +1,21 @@
+# Render Blueprint: one Docker web service that serves the finance workspace and its API.
+# Synthetic data only. The mock SAP adapter is used; nothing connects to an SAP system.
+services:
+  - type: web
+    name: finance-agent-suite-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: FINANCE_SITE_USER
+        value: demo
+      - key: FINANCE_SITE_PASSWORD
+        sync: false        # Render asks for the value; it is never stored in the repository
+      - key: SAP_ADAPTER
+        value: mock
+      - key: AUTH_MODE
+        value: demo
+      - key: LLM_PROVIDER
+        value: mock

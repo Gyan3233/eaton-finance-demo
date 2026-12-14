@@ -1,0 +1,15 @@
+{
+  "_comment": "SYNTHETIC default rates to the reporting currency, per fiscal period and rate type. Maintained rates are stored in the application database and seeded from this file.",
+  "reporting_currency": "INR",
+  "rate_types": {
+    "closing": "Period-end closing rate: balance sheet balances, open items, clearing items, estimates",
+    "average": "Period average rate: P&L activity and period debits and credits"
+  },
+  "policy": "Balances and open items are translated at the closing rate of their period; P&L activity and postings at the average rate of their period. If a period has no rate, the latest earlier rate is used and flagged.",
+  "fiscal_year": 2026,
+  "rates": {
+    "USD": {"closing": {"8": "83.10", "9": "83.45", "10": "83.90", "11": "84.20"}, "average": {"8": "83.00", "9": "83.30", "10": "83.70", "11": "84.05"}},
+    "EUR": {"closing": {"8": "89.20", "9": "89.60", "10": "90.10", "11": "90.55"}, "average": {"8": "89.05", "9": "89.40", "10": "89.85", "11": "90.30"}},
+    "GBP": {"closing": {"8": "104.90", "9": "105.30", "10": "105.80", "11": "106.40"}, "average": {"8": "104.70", "9": "105.10", "10": "105.55", "11": "106.10"}}
+  }
+}

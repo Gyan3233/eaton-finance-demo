@@ -1,0 +1,4484 @@
+{
+ "contract_version": "0.1.0",
+ "note": "decimal-string = exact decimal amount serialised as a string; date = ISO 8601 date.",
+ "tools": [
+  {
+   "name": "get_gl_balance_summary",
+   "agent": "gl_reconciliation",
+   "description": "Opening balance, debits, credits, movement and closing balance per GL account for a company code and period, with data completeness checks.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_gl_balance_summary",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "data_quality": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "accounts": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "decimal-string"
+          ]
+         }
+        },
+        "amount": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "code": {
+         "type": [
+          "string"
+         ]
+        },
+        "detail": {
+         "type": [
+          "string"
+         ]
+        },
+        "refs": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "title": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "rows": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "account_type": {
+         "type": [
+          "string"
+         ]
+        },
+        "closing": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "credit": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "data_incomplete": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "debit": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "group": {
+         "type": [
+          "string"
+         ]
+        },
+        "movement": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "opening": {
+         "type": [
+          "decimal-string"
+         ]
+        }
+       }
+      }
+     },
+     "totals": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "closing_sum": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "credit": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "debit": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "period_debits_equal_credits": {
+        "type": [
+         "boolean"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "analyse_gl_movements",
+   "agent": "gl_reconciliation",
+   "description": "Period-on-period comparison per GL account with configurable significance thresholds and the largest documents behind each significant movement.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "analyse_gl_movements",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "data_quality": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "accounts": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "decimal-string"
+          ]
+         }
+        },
+        "amount": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "code": {
+         "type": [
+          "string"
+         ]
+        },
+        "detail": {
+         "type": [
+          "string"
+         ]
+        },
+        "refs": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "title": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "prior_period_available": {
+      "type": [
+       "boolean"
+      ]
+     },
+     "rows": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "account_type": {
+         "type": [
+          "string"
+         ]
+        },
+        "basis": {
+         "type": [
+          "string"
+         ]
+        },
+        "change": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "change_pct": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "current": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "data_incomplete": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "group": {
+         "type": [
+          "string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "prior": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "rule_id": {
+         "type": [
+          "string"
+         ]
+        },
+        "significant": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "threshold_abs": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "threshold_pct": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "top_documents": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "amount": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "doc_no": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "posting_date": {
+            "type": [
+             "date"
+            ]
+           },
+           "ref": {
+            "type": [
+             "string"
+            ]
+           },
+           "text": {
+            "type": [
+             "string"
+            ]
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "rules_version": {
+      "type": [
+       "string"
+      ]
+     },
+     "significant_count": {
+      "type": [
+       "integer"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "identify_unusual_postings",
+   "agent": "gl_reconciliation",
+   "description": "Accounting documents matching configurable unusual-posting rules. Results are investigation candidates.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "identify_unusual_postings",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "candidates": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "accounts": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "decimal-string"
+          ]
+         }
+        },
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "doc_type": {
+         "type": [
+          "string"
+         ]
+        },
+        "document_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "posting_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "reference": {
+         "type": [
+          "string"
+         ]
+        },
+        "rules_fired": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "detail": {
+            "type": [
+             "string"
+            ]
+           },
+           "name": {
+            "type": [
+             "string"
+            ]
+           },
+           "rule_id": {
+            "type": [
+             "string"
+            ]
+           }
+          }
+         }
+        },
+        "source": {
+         "type": [
+          "string"
+         ]
+        },
+        "text": {
+         "type": [
+          "string"
+         ]
+        },
+        "user": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "documents_evaluated": {
+      "type": [
+       "integer"
+      ]
+     },
+     "rules_evaluated": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "enabled": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "parameters": {
+         "type": [
+          "object"
+         ],
+         "properties": {
+          "manual_amount_threshold": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "manual_only": {
+           "type": [
+            "boolean"
+           ]
+          },
+          "max_days_between_document_and_posting": {
+           "type": [
+            "integer"
+           ]
+          },
+          "min_amount": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "non_working_weekdays": {
+           "type": [
+            "array"
+           ],
+           "items": {
+            "type": [
+             "integer"
+            ]
+           }
+          },
+          "round_unit": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "sensitive_accounts": {
+           "type": [
+            "array"
+           ],
+           "items": {
+            "type": [
+             "decimal-string"
+            ]
+           }
+          },
+          "window_days": {
+           "type": [
+            "integer"
+           ]
+          }
+         }
+        },
+        "rule_id": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "rules_version": {
+      "type": [
+       "string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "get_open_reconciliation_items",
+   "agent": "gl_reconciliation",
+   "description": "Open items on clearing accounts with ageing, subledger-to-GL comparison for AR and AP, and intercompany pair comparison.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_open_reconciliation_items",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "accounts": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "aged_amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "aged_count": {
+         "type": [
+          "integer"
+         ]
+        },
+        "buckets": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "amount": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "bucket": {
+            "type": [
+             "string"
+            ]
+           }
+          }
+         }
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "net_amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "oldest_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "open_count": {
+         "type": [
+          "integer"
+         ]
+        }
+       }
+      }
+     },
+     "aged_threshold_days": {
+      "type": [
+       "integer"
+      ]
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "intercompany": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "comparable": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "conversion": {
+         "type": [
+          "object"
+         ],
+         "properties": {
+          "from": {
+           "type": [
+            "string"
+           ]
+          },
+          "payable_converted": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "rate": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "rate_date": {
+           "type": [
+            "date"
+           ]
+          },
+          "rate_set": {
+           "type": [
+            "string"
+           ]
+          },
+          "to": {
+           "type": [
+            "string"
+           ]
+          }
+         }
+        },
+        "difference": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "key_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "payable": {
+         "type": [
+          "object"
+         ],
+         "properties": {
+          "balance": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "company_code": {
+           "type": [
+            "string"
+           ]
+          },
+          "currency": {
+           "type": [
+            "string"
+           ]
+          },
+          "gl_account": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "partner": {
+           "type": [
+            "string"
+           ]
+          }
+         }
+        },
+        "receivable": {
+         "type": [
+          "object"
+         ],
+         "properties": {
+          "balance": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "company_code": {
+           "type": [
+            "string"
+           ]
+          },
+          "currency": {
+           "type": [
+            "string"
+           ]
+          },
+          "gl_account": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "partner": {
+           "type": [
+            "string"
+           ]
+          }
+         }
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "unmatched_references": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        }
+       }
+      }
+     },
+     "items": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "account_name": {
+         "type": [
+          "string"
+         ]
+        },
+        "age_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "aged": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_doc": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "line_no": {
+         "type": [
+          "integer"
+         ]
+        },
+        "partner": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "posting_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "text": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "key_date": {
+      "type": [
+       "date"
+      ]
+     },
+     "subledger_vs_gl": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "difference": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "gl_balance": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "items_without_gl_document": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "ref": {
+            "type": [
+             "string"
+            ]
+           },
+           "partner": {
+            "type": [
+             "string"
+            ]
+           },
+           "amount": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "posting_date": {
+            "type": [
+             "date"
+            ]
+           },
+           "reference": {
+            "type": [
+             "string"
+            ]
+           }
+          }
+         }
+        },
+        "key_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "subledger_item_count": {
+         "type": [
+          "integer"
+         ]
+        },
+        "subledger_total": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "tolerance": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "type": {
+         "type": [
+          "string"
+         ]
+        },
+        "unexplained_difference": {
+         "type": [
+          "decimal-string"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "get_financial_close_status",
+   "agent": "financial_close",
+   "description": "Close progress, phases, milestones and task list for a company code and period, plus a summary per authorised company code.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_financial_close_status",
+    "roles": [
+     "Approver",
+     "Business User",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "as_of": {
+      "type": [
+       "date"
+      ]
+     },
+     "by_company_code": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "company_code": {
+         "type": [
+          "string"
+         ]
+        },
+        "data_available": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "summary": {
+         "type": [
+          "null",
+          "object"
+         ],
+         "properties": {
+          "blocked": {
+           "type": [
+            "integer"
+           ]
+          },
+          "completed": {
+           "type": [
+            "integer"
+           ]
+          },
+          "in_progress": {
+           "type": [
+            "integer"
+           ]
+          },
+          "not_started": {
+           "type": [
+            "integer"
+           ]
+          },
+          "overdue": {
+           "type": [
+            "integer"
+           ]
+          },
+          "progress_pct": {
+           "type": [
+            "decimal-string"
+           ]
+          },
+          "reconciliation_pending": {
+           "type": [
+            "integer"
+           ]
+          },
+          "total": {
+           "type": [
+            "integer"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "by_phase": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "completed": {
+         "type": [
+          "integer"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "phase": {
+         "type": [
+          "string"
+         ]
+        },
+        "progress_pct": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "total": {
+         "type": [
+          "integer"
+         ]
+        }
+       }
+      }
+     },
+     "company_code": {
+      "type": [
+       "string"
+      ]
+     },
+     "data_available": {
+      "type": [
+       "boolean"
+      ]
+     },
+     "fiscal_year": {
+      "type": [
+       "integer"
+      ]
+     },
+     "message": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "milestones": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "completed_on": {
+         "type": [
+          "date",
+          "null"
+         ]
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "milestone": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "tasks": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        }
+       }
+      }
+     },
+     "period": {
+      "type": [
+       "integer"
+      ]
+     },
+     "period_end": {
+      "type": [
+       "date"
+      ]
+     },
+     "summary": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "blocked": {
+        "type": [
+         "integer"
+        ]
+       },
+       "completed": {
+        "type": [
+         "integer"
+        ]
+       },
+       "in_progress": {
+        "type": [
+         "integer"
+        ]
+       },
+       "not_started": {
+        "type": [
+         "integer"
+        ]
+       },
+       "overdue": {
+        "type": [
+         "integer"
+        ]
+       },
+       "progress_pct": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "reconciliation_pending": {
+        "type": [
+         "integer"
+        ]
+       },
+       "total": {
+        "type": [
+         "integer"
+        ]
+       }
+      }
+     },
+     "tasks": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "blocked_by": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "completed_late_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "completed_on": {
+         "type": [
+          "date",
+          "null"
+         ]
+        },
+        "days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "depends_on": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "is_reconciliation": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "milestone": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "owner_role": {
+         "type": [
+          "string"
+         ]
+        },
+        "phase": {
+         "type": [
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "task_key": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "identify_overdue_close_tasks",
+   "agent": "financial_close",
+   "description": "Overdue and blocked close tasks, pending reconciliation tasks and recurring bottlenecks.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "identify_overdue_close_tasks",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "as_of": {
+      "type": [
+       "date"
+      ]
+     },
+     "blocked_tasks": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "blocked_by": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "completed_late_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "completed_on": {
+         "type": [
+          "null"
+         ]
+        },
+        "days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "depends_on": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "is_reconciliation": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "milestone": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "owner_role": {
+         "type": [
+          "string"
+         ]
+        },
+        "phase": {
+         "type": [
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "task_key": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "bottlenecks": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "late_in_periods": {
+         "type": [
+          "integer"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "occurrences": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "days_late": {
+            "type": [
+             "integer"
+            ]
+           },
+           "period": {
+            "type": [
+             "string"
+            ]
+           },
+           "state": {
+            "type": [
+             "string"
+            ]
+           }
+          }
+         }
+        },
+        "periods_checked": {
+         "type": [
+          "integer"
+         ]
+        },
+        "task_key": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "data_available": {
+      "type": [
+       "boolean"
+      ]
+     },
+     "lookback_periods": {
+      "type": [
+       "integer"
+      ]
+     },
+     "message": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "min_late_periods": {
+      "type": [
+       "integer"
+      ]
+     },
+     "overdue_tasks": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "blocked_by": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "completed_late_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "completed_on": {
+         "type": [
+          "null"
+         ]
+        },
+        "days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "depends_on": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "is_reconciliation": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "milestone": {
+         "type": [
+          "null"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "owner_role": {
+         "type": [
+          "string"
+         ]
+        },
+        "phase": {
+         "type": [
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "task_key": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "pending_reconciliation_tasks": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "blocked_by": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "completed_late_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "completed_on": {
+         "type": [
+          "null"
+         ]
+        },
+        "days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "depends_on": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "is_reconciliation": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "milestone": {
+         "type": [
+          "null"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "boolean"
+         ]
+        },
+        "owner_role": {
+         "type": [
+          "string"
+         ]
+        },
+        "phase": {
+         "type": [
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "task_key": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "periods_with_data": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "get_receivables_summary",
+   "agent": "cash_flow",
+   "description": "Open receivables at period end by ageing bucket and customer, with overdue items.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     },
+     "document_currency": {
+      "anyOf": [
+       {
+        "maxLength": 3,
+        "minLength": 3,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict to one document currency and report in it",
+      "title": "Document Currency"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "OpenItemInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_receivables_summary",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "amount_basis": {
+      "type": [
+       "string"
+      ]
+     },
+     "buckets": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "count": {
+         "type": [
+          "integer"
+         ]
+        }
+       }
+      }
+     },
+     "by_document_currency": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "count": {
+         "type": [
+          "integer"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "by_partner": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "items": {
+         "type": [
+          "integer"
+         ]
+        },
+        "max_days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "open": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "items": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_doc": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_local": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "doc_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "local_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        },
+        "posting_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "reference": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "key_date": {
+      "type": [
+       "date"
+      ]
+     },
+     "kind": {
+      "type": [
+       "string"
+      ]
+     },
+     "open_count": {
+      "type": [
+       "integer"
+      ]
+     },
+     "overdue_count": {
+      "type": [
+       "integer"
+      ]
+     },
+     "overdue_share_pct": {
+      "type": [
+       "decimal-string"
+      ]
+     },
+     "overdue_total": {
+      "type": [
+       "decimal-string"
+      ]
+     },
+     "total_open": {
+      "type": [
+       "decimal-string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "get_payables_summary",
+   "agent": "cash_flow",
+   "description": "Open payables at period end by ageing bucket and supplier, with overdue items.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     },
+     "document_currency": {
+      "anyOf": [
+       {
+        "maxLength": 3,
+        "minLength": 3,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict to one document currency and report in it",
+      "title": "Document Currency"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "OpenItemInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_payables_summary",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager",
+     "Procurement User"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "amount_basis": {
+      "type": [
+       "string"
+      ]
+     },
+     "buckets": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "count": {
+         "type": [
+          "integer"
+         ]
+        }
+       }
+      }
+     },
+     "by_document_currency": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "count": {
+         "type": [
+          "integer"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "by_partner": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "items": {
+         "type": [
+          "integer"
+         ]
+        },
+        "max_days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "open": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "overdue": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "items": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_doc": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_local": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "days_overdue": {
+         "type": [
+          "integer"
+         ]
+        },
+        "doc_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "local_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        },
+        "posting_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "reference": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "key_date": {
+      "type": [
+       "date"
+      ]
+     },
+     "kind": {
+      "type": [
+       "string"
+      ]
+     },
+     "open_count": {
+      "type": [
+       "integer"
+      ]
+     },
+     "overdue_count": {
+      "type": [
+       "integer"
+      ]
+     },
+     "overdue_share_pct": {
+      "type": [
+       "decimal-string"
+      ]
+     },
+     "overdue_total": {
+      "type": [
+       "decimal-string"
+      ]
+     },
+     "total_open": {
+      "type": [
+       "decimal-string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "calculate_expected_cash_inflows",
+   "agent": "cash_flow",
+   "description": "ESTIMATE of receipts from open receivables over a horizon, using due dates and customer payment history, with confidence per item.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     },
+     "horizon_days": {
+      "anyOf": [
+       {
+        "maximum": 180,
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Overrides the configured horizon",
+      "title": "Horizon Days"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "HorizonInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "calculate_expected_cash_inflows",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "assumptions": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "string"
+       ]
+      }
+     },
+     "beyond_horizon": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "amount": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "count": {
+        "type": [
+         "integer"
+        ]
+       }
+      }
+     },
+     "buckets": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "count": {
+         "type": [
+          "integer"
+         ]
+        },
+        "from": {
+         "type": [
+          "date"
+         ]
+        },
+        "high": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "label": {
+         "type": [
+          "string"
+         ]
+        },
+        "low": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "medium": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "to": {
+         "type": [
+          "date"
+         ]
+        }
+       }
+      }
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "direction": {
+      "type": [
+       "string"
+      ]
+     },
+     "history_coverage": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "company_code_avg_days_late": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "customers_with_open_items": {
+        "type": [
+         "integer"
+        ]
+       },
+       "min_history_items": {
+        "type": [
+         "integer"
+        ]
+       },
+       "with_sufficient_history": {
+        "type": [
+         "integer"
+        ]
+       },
+       "without_sufficient_history": {
+        "type": [
+         "array"
+        ],
+        "items": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "horizon_days": {
+      "type": [
+       "integer"
+      ]
+     },
+     "horizon_total": {
+      "type": [
+       "decimal-string"
+      ]
+     },
+     "items": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "assumed_days_late": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "basis": {
+         "type": [
+          "string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "confidence": {
+         "type": [
+          "string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "expected_date": {
+         "type": [
+          "date",
+          "null"
+         ]
+        },
+        "history_items": {
+         "type": [
+          "integer"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "key_date": {
+      "type": [
+       "date"
+      ]
+     },
+     "label": {
+      "type": [
+       "string"
+      ]
+     },
+     "overdue_timing_uncertain": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "amount": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "count": {
+        "type": [
+         "integer"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "calculate_expected_cash_outflows",
+   "agent": "cash_flow",
+   "description": "ESTIMATE of supplier payments from open payables over a horizon, using due dates and the configured payment run.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     },
+     "horizon_days": {
+      "anyOf": [
+       {
+        "maximum": 180,
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Overrides the configured horizon",
+      "title": "Horizon Days"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "HorizonInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "calculate_expected_cash_outflows",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager",
+     "Procurement User"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "assumptions": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "string"
+       ]
+      }
+     },
+     "beyond_horizon": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "amount": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "count": {
+        "type": [
+         "integer"
+        ]
+       }
+      }
+     },
+     "buckets": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "count": {
+         "type": [
+          "integer"
+         ]
+        },
+        "from": {
+         "type": [
+          "date"
+         ]
+        },
+        "label": {
+         "type": [
+          "string"
+         ]
+        },
+        "to": {
+         "type": [
+          "date"
+         ]
+        }
+       }
+      }
+     },
+     "by_supplier": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "items": {
+         "type": [
+          "integer"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "direction": {
+      "type": [
+       "string"
+      ]
+     },
+     "horizon_days": {
+      "type": [
+       "integer"
+      ]
+     },
+     "horizon_total": {
+      "type": [
+       "decimal-string"
+      ]
+     },
+     "items": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "basis": {
+         "type": [
+          "string"
+         ]
+        },
+        "bucket": {
+         "type": [
+          "string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "due_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "expected_date": {
+         "type": [
+          "date",
+          "null"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "partner": {
+         "type": [
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "key_date": {
+      "type": [
+       "date"
+      ]
+     },
+     "label": {
+      "type": [
+       "string"
+      ]
+     },
+     "overdue_awaiting_release": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "amount": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "count": {
+        "type": [
+         "integer"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "generate_working_capital_summary",
+   "agent": "cash_flow",
+   "description": "Receivables, payables, inventory, net trade working capital, DSO, DPO and DIO with formulas, inputs and a three-period trend.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "generate_working_capital_summary",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "current": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "avg_days_late_collections": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "avg_days_late_payments": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "cogs": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "collections_cleared": {
+        "type": [
+         "integer"
+        ]
+       },
+       "dio": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "dpo": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "dso": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "fiscal_year": {
+        "type": [
+         "integer"
+        ]
+       },
+       "inventory": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "key_date": {
+        "type": [
+         "date"
+        ]
+       },
+       "net_trade_working_capital": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "overdue_receivables": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "payables": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "payments_cleared": {
+        "type": [
+         "integer"
+        ]
+       },
+       "period": {
+        "type": [
+         "integer"
+        ]
+       },
+       "period_days": {
+        "type": [
+         "integer"
+        ]
+       },
+       "receivables": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "revenue": {
+        "type": [
+         "decimal-string"
+        ]
+       }
+      }
+     },
+     "formulas": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "dio": {
+        "type": [
+         "string"
+        ]
+       },
+       "dpo": {
+        "type": [
+         "string"
+        ]
+       },
+       "dso": {
+        "type": [
+         "string"
+        ]
+       },
+       "net_trade_working_capital": {
+        "type": [
+         "string"
+        ]
+       }
+      }
+     },
+     "notes": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "string"
+       ]
+      }
+     },
+     "trend": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "avg_days_late_collections": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "avg_days_late_payments": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "cogs": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "collections_cleared": {
+         "type": [
+          "integer"
+         ]
+        },
+        "dio": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "dpo": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "dso": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "inventory": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "key_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "net_trade_working_capital": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "overdue_receivables": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "payables": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "payments_cleared": {
+         "type": [
+          "integer"
+         ]
+        },
+        "period": {
+         "type": [
+          "integer"
+         ]
+        },
+        "period_days": {
+         "type": [
+          "integer"
+         ]
+        },
+        "receivables": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "revenue": {
+         "type": [
+          "decimal-string"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "get_gl_line_items",
+   "agent": "gl_reconciliation",
+   "description": "Accounting line items for a company code and period, optionally filtered by GL account or cost centre.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     },
+     "gl_account": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Gl Account"
+     },
+     "cost_centre": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cost Centre"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "LineItemInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_gl_line_items",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "count": {
+      "type": [
+       "integer"
+      ]
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "lines": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_doc": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "clearing_date": {
+         "type": [
+          "date",
+          "null"
+         ]
+        },
+        "clearing_doc": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "cost_centre": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "debit_credit": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "doc_type": {
+         "type": [
+          "string"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "line_no": {
+         "type": [
+          "integer"
+         ]
+        },
+        "partner": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "period": {
+         "type": [
+          "integer"
+         ]
+        },
+        "posting_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "profit_centre": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "reference": {
+         "type": [
+          "string"
+         ]
+        },
+        "source": {
+         "type": [
+          "string"
+         ]
+        },
+        "text": {
+         "type": [
+          "string"
+         ]
+        },
+        "user": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "get_accounting_document",
+   "agent": "gl_reconciliation",
+   "description": "Header and line items of one accounting document.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "doc_no": {
+      "maxLength": 20,
+      "minLength": 1,
+      "title": "Doc No",
+      "type": "string"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "doc_no"
+    ],
+    "title": "DocumentInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_accounting_document",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "balanced": {
+      "type": [
+       "boolean"
+      ]
+     },
+     "header": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "company_code": {
+        "type": [
+         "string"
+        ]
+       },
+       "doc_currency": {
+        "type": [
+         "string"
+        ]
+       },
+       "doc_no": {
+        "type": [
+         "decimal-string"
+        ]
+       },
+       "doc_type": {
+        "type": [
+         "string"
+        ]
+       },
+       "document_date": {
+        "type": [
+         "date"
+        ]
+       },
+       "fiscal_year": {
+        "type": [
+         "integer"
+        ]
+       },
+       "header_text": {
+        "type": [
+         "string"
+        ]
+       },
+       "period": {
+        "type": [
+         "integer"
+        ]
+       },
+       "posting_date": {
+        "type": [
+         "date"
+        ]
+       },
+       "reference": {
+        "type": [
+         "string"
+        ]
+       },
+       "source": {
+        "type": [
+         "string"
+        ]
+       },
+       "user": {
+        "type": [
+         "string"
+        ]
+       }
+      }
+     },
+     "lines": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "amount_doc": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "clearing_date": {
+         "type": [
+          "date",
+          "null"
+         ]
+        },
+        "clearing_doc": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "cost_centre": {
+         "type": [
+          "null"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "debit_credit": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "doc_no": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "doc_type": {
+         "type": [
+          "string"
+         ]
+        },
+        "fiscal_year": {
+         "type": [
+          "integer"
+         ]
+        },
+        "gl_account": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "line_no": {
+         "type": [
+          "integer"
+         ]
+        },
+        "partner": {
+         "type": [
+          "null"
+         ]
+        },
+        "period": {
+         "type": [
+          "integer"
+         ]
+        },
+        "posting_date": {
+         "type": [
+          "date"
+         ]
+        },
+        "profit_centre": {
+         "type": [
+          "null"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string"
+         ]
+        },
+        "reference": {
+         "type": [
+          "string"
+         ]
+        },
+        "source": {
+         "type": [
+          "string"
+         ]
+        },
+        "text": {
+         "type": [
+          "string"
+         ]
+        },
+        "user": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "net": {
+      "type": [
+       "decimal-string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "analyse_cost_centre_movements",
+   "agent": "gl_reconciliation",
+   "description": "Cost centre totals by account against the prior period with the largest documents.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "analyse_cost_centre_movements",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "prior_period_available": {
+      "type": [
+       "boolean"
+      ]
+     },
+     "rows": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "accounts": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "change": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "current": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "gl_account": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "name": {
+            "type": [
+             "string"
+            ]
+           },
+           "prior": {
+            "type": [
+             "decimal-string"
+            ]
+           }
+          }
+         }
+        },
+        "change": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "change_pct": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "cost_centre": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "current": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "name": {
+         "type": [
+          "string"
+         ]
+        },
+        "prior": {
+         "type": [
+          "decimal-string"
+         ]
+        },
+        "top_documents": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "object"
+          ],
+          "properties": {
+           "amount": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "doc_no": {
+            "type": [
+             "decimal-string"
+            ]
+           },
+           "ref": {
+            "type": [
+             "string"
+            ]
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "get_financial_exceptions",
+   "agent": "gl_reconciliation",
+   "description": "Consolidated open financial exceptions across GL, reconciliation and close, each with rule, evidence references and a suggested action.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "company_code": {
+      "description": "Company code",
+      "maxLength": 8,
+      "minLength": 1,
+      "title": "Company Code",
+      "type": "string"
+     },
+     "fiscal_year": {
+      "maximum": 2100,
+      "minimum": 1990,
+      "title": "Fiscal Year",
+      "type": "integer"
+     },
+     "period": {
+      "description": "Posting period",
+      "maximum": 16,
+      "minimum": 1,
+      "title": "Period",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "company_code",
+     "fiscal_year",
+     "period"
+    ],
+    "title": "PeriodInput",
+    "type": "object"
+   },
+   "output": "Envelope {tool, data_label, source_system, generated_at, rules_version, inputs, audit_id, result}. Result schemas are frozen in contracts/tool_contracts.json.",
+   "authentication": "Platform identity (demo header locally; OIDC bearer token in production).",
+   "authorization": {
+    "permission": "get_financial_exceptions",
+    "roles": [
+     "Approver",
+     "Finance Analyst",
+     "Finance Manager"
+    ],
+    "scope": "company_code must be assigned to the caller"
+   },
+   "errors": {
+    "400 invalid_input": "Input failed schema validation or the period is not available.",
+    "401 unauthenticated": "Caller identity missing or unknown.",
+    "403 forbidden_tool": "Caller's role does not include this tool.",
+    "403 forbidden_company_code": "Caller is not assigned the company code.",
+    "404 document_not_found": "Requested object does not exist in the source.",
+    "503 source_unavailable": "The SAP adapter is not configured or the source cannot be reached."
+   },
+   "audit": "One audit record per call: caller, role, inputs, status, duration, result digest, rules version, source system.",
+   "side_effects": "none (read-only)",
+   "result_schema": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "counts": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "high": {
+        "type": [
+         "integer"
+        ]
+       },
+       "low": {
+        "type": [
+         "integer"
+        ]
+       },
+       "medium": {
+        "type": [
+         "integer"
+        ]
+       }
+      }
+     },
+     "currency": {
+      "type": [
+       "string"
+      ]
+     },
+     "exceptions": {
+      "type": [
+       "array"
+      ],
+      "items": {
+       "type": [
+        "object"
+       ],
+       "properties": {
+        "amount": {
+         "type": [
+          "decimal-string",
+          "null"
+         ]
+        },
+        "category": {
+         "type": [
+          "string"
+         ]
+        },
+        "currency": {
+         "type": [
+          "string"
+         ]
+        },
+        "detail": {
+         "type": [
+          "string"
+         ]
+        },
+        "id": {
+         "type": [
+          "string"
+         ]
+        },
+        "refs": {
+         "type": [
+          "array"
+         ],
+         "items": {
+          "type": [
+           "string"
+          ]
+         }
+        },
+        "rule_id": {
+         "type": [
+          "string"
+         ]
+        },
+        "severity": {
+         "type": [
+          "string"
+         ]
+        },
+        "status": {
+         "type": [
+          "string"
+         ]
+        },
+        "suggested_action": {
+         "type": [
+          "string"
+         ]
+        },
+        "title": {
+         "type": [
+          "string"
+         ]
+        }
+       }
+      }
+     },
+     "note": {
+      "type": [
+       "string"
+      ]
+     },
+     "total": {
+      "type": [
+       "integer"
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

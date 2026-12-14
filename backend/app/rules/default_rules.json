@@ -1,0 +1,35 @@
+{
+  "version": "2026.12-synthetic-01",
+  "status": "PLACEHOLDER VALUES FOR SYNTHETIC DATA - not approved by Eaton",
+  "defaults": {
+    "movement": {"pl_abs": "50000", "pl_pct": "25", "bs_abs": "250000", "bs_pct": "20", "exclude_groups": ["equity"]},
+    "unusual": {
+      "UP-01": {"enabled": true, "name": "Large manual posting", "manual_amount_threshold": "100000"},
+      "UP-02": {"enabled": true, "name": "Manual posting on a non-working day", "non_working_weekdays": [5, 6], "manual_only": true},
+      "UP-03": {"enabled": true, "name": "Round-amount manual posting", "round_unit": "10000", "min_amount": "50000", "manual_only": true},
+      "UP-04": {"enabled": true, "name": "Posting to a sensitive account", "sensitive_accounts": ["190000"]},
+      "UP-05": {"enabled": true, "name": "Duplicate partner reference and amount", "window_days": 30},
+      "UP-06": {"enabled": true, "name": "Posting date outside the document's fiscal period"},
+      "UP-07": {"enabled": true, "name": "Posting long after document date", "max_days_between_document_and_posting": 60}
+    },
+    "ageing": {"open_item_buckets": [30, 60, 90], "recon_buckets": [30, 60, 90], "recon_aged_days": 30},
+    "reconciliation": {"subledger_tolerance": "0.00", "intercompany_tolerance": "1.00", "conversion_rate_set": "SYN-M"},
+    "close": {"non_working_weekdays": [5, 6], "bottleneck_lookback_periods": 3, "bottleneck_min_late": 2},
+    "cash": {"horizon_days": 30, "bucket_days": 7, "min_history_items": 3, "payment_run_weekday": 3,
+             "payment_run_policy": "first_run_on_or_after_due_date"},
+    "working_capital": {"revenue_groups": ["revenue"], "cogs_groups": ["cogs"], "inventory_groups": ["inventory"]}
+  },
+  "overrides": [
+    {"match": {"company_code": "SY20"},
+     "set": {"movement": {"pl_abs": "45000", "bs_abs": "225000"},
+             "unusual": {"UP-01": {"manual_amount_threshold": "90000"}}}},
+    {"match": {"company_code": "SY30"},
+     "set": {"movement": {"pl_abs": "4000000", "bs_abs": "20000000"},
+             "unusual": {"UP-01": {"manual_amount_threshold": "8000000"},
+                         "UP-03": {"round_unit": "100000", "min_amount": "4000000"}}}}
+  ],
+  "intercompany_pairs": [
+    {"receivable": {"company_code": "SY10", "gl_account": "130000", "partner": "SY20"},
+     "payable": {"company_code": "SY20", "gl_account": "230000", "partner": "SY10"}}
+  ]
+}
